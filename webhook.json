@@ -1,0 +1,4 @@
+[
+  {"uuid":"demo-1","scope":"SERVICE","name":"payment","ruleName":"slow","startTime":1700000000000},
+  {"uuid":"demo-1","scope":"SERVICE","name":"payment","ruleName":"slow","startTime":1700000000000,"recoveryTime":1700000030000}
+]
