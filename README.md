@@ -11,7 +11,7 @@ flowchart LR
     R --> L[Ledger]
 ```
 
-## Run v0.1
+## Run locally
 
 Python 3.10+ with the standard library. Run from the project root.
 
@@ -29,6 +29,12 @@ docker compose run --rm --user "$(id -u):$(id -g)" drill
 ```
 
 [Measured sample report](example.md) · [Investigation guide](RUNBOOK.md) · [Milestones](ROADMAP.md)
+
+## Run across containers
+
+With Docker Compose v2 and Make on Linux, run `make split`. The first run needs access to the Python image. Four containers communicate by service name on an internal network with no published ports. Only the two Python source files are mounted, both read-only. The probe prints a report to stdout, checks all four diagnoses and unique request IDs, then exits. The Make target removes this run's containers and network on exit.
+
+The default `make test` also exercises three independent Python server processes on loopback without Docker. This covers HTTP propagation separately from container DNS. The original single-container command above remains available.
 
 ## What to look for
 

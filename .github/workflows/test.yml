@@ -11,3 +11,5 @@ jobs:
         with:
           persist-credentials: false
       - run: make test demo replay
+      - name: Check service DNS and recovery on a private Compose network
+        run: make split

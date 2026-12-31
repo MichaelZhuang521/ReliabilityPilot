@@ -1,0 +1,49 @@
+name: reliabilitypilot-split
+x-runtime: &runtime
+  image: python:3.12-slim
+  working_dir: /lab
+  user: "65534:65534"
+  read_only: true
+  cap_drop: [ALL]
+  environment:
+    PYTHONDONTWRITEBYTECODE: "1"
+  volumes:
+    - ./lab.py:/lab/lab.py:ro
+    - ./split.py:/lab/split.py:ro
+  networks: [drill]
+
+x-server: &server
+  <<: *runtime
+  healthcheck:
+    test: ["CMD", "python", "split.py", "health"]
+    interval: 2s
+    timeout: 3s
+    retries: 10
+
+services:
+  ledger:
+    <<: *server
+    command: ["python", "split.py", "ledger"]
+  relay:
+    <<: *server
+    command: ["python", "split.py", "relay"]
+    depends_on:
+      ledger:
+        condition: service_healthy
+  payment:
+    <<: *server
+    command: ["python", "split.py", "payment"]
+    depends_on:
+      relay:
+        condition: service_healthy
+  probe:
+    <<: *runtime
+    command: ["python", "split.py", "probe"]
+    tmpfs:
+      - /tmp
+    depends_on:
+      payment:
+        condition: service_healthy
+networks:
+  drill:
+    internal: true

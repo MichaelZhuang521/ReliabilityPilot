@@ -14,10 +14,13 @@ LIMIT_MS = 100
 TARGET = 0.99
 
 
-def call(port, path, trace):
-    connection = HTTPConnection("127.0.0.1", port, timeout=3)
+PHASES = ("baseline", "relay_delay", "ledger_delay", "recovery")
+
+
+def call(address, path, trace, phase):
+    connection = HTTPConnection(*address, timeout=3)
     try:
-        connection.request("GET", path, headers={"X-Request-ID": trace})
+        connection.request("GET", path, headers={"X-Request-ID": trace, "X-Drill-Phase": phase})
         response = connection.getresponse()
         data = json.loads(response.read())
         if response.status != 200 or data["trace"] != trace:
@@ -28,14 +31,19 @@ def call(port, path, trace):
 
 
 @contextmanager
-def serve(route):
+def serve(role, downstream=None, bind=("127.0.0.1", 0)):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            if self.path == "/health":
+                self.send_response(204)
+                self.end_headers()
+                return
+            phase = self.headers.get("X-Drill-Phase")
             trace = self.headers.get("X-Request-ID")
-            if self.path != "/" + route.__name__ or not trace:
+            if self.path != "/" + role or not trace or phase not in PHASES:
                 self.send_error(404)
                 return
-            body = json.dumps(route(trace)).encode()
+            body = json.dumps(dispatch(role, downstream, trace, phase)).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -45,11 +53,11 @@ def serve(route):
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with ThreadingHTTPServer(bind, Handler) as server:
         thread = Thread(target=server.serve_forever, args=(0.05,))
         thread.start()
         try:
-            yield server.server_port
+            yield server.server_address
         finally:
             server.shutdown()
             thread.join()
@@ -61,31 +69,34 @@ def measure(fn, *args):
     return result, (time.perf_counter() - start) * 1000
 
 
-def experiment(samples=6):
-    if samples < 1:
-        raise ValueError("Positive sample count required")
-
-    def ledger(trace):
-        _, elapsed = measure(time.sleep, ledger_delay)
+def dispatch(role, downstream, trace, phase):
+    # Delay belongs to one request. Concurrent drills never share fault state.
+    if role == "ledger":
+        _, elapsed = measure(time.sleep, .155 if phase == "ledger_delay" else .005)
         return dict(trace=trace, ledger_ms=elapsed)
-
-    def relay(trace):
-        time.sleep(path_delay)
-        return call(ledger_port, "/ledger", trace)
-
-    def payment(trace):
-        row, elapsed = measure(call, relay_port, "/relay", trace)
+    if role == "relay":
+        if phase == "relay_delay":
+            time.sleep(.15)
+        return call(downstream, "/ledger", trace, phase)
+    if role == "payment":
+        row, elapsed = measure(call, downstream, "/relay", trace, phase)
         row["dependency_ms"] = elapsed
         return row
+    raise ValueError("Unknown service")
 
-    with serve(ledger) as ledger_port, serve(relay) as relay_port, serve(payment) as port:
-        for phase, ledger_delay, path_delay in [
-            ("baseline", .005, 0), ("relay_delay", .005, .15),
-            ("ledger_delay", .155, 0), ("recovery", .005, 0)
-        ]:
-            for _ in range(samples):
-                row, elapsed = measure(call, port, "/payment", uuid.uuid4().hex)
-                yield dict(row, phase=phase, total_ms=elapsed, timestamp=time.time())
+
+def probe(address, samples=6):
+    if samples < 1:
+        raise ValueError("Positive sample count required")
+    for phase in PHASES:
+        for _ in range(samples):
+            row, elapsed = measure(call, address, "/payment", uuid.uuid4().hex, phase)
+            yield dict(row, phase=phase, total_ms=elapsed, timestamp=time.time())
+
+
+def experiment(samples=6):
+    with serve("ledger") as ledger, serve("relay", ledger) as relay, serve("payment", relay) as payment:
+        yield from probe(payment, samples)
 
 
 def summarize(rows):
@@ -107,9 +118,7 @@ def summarize(rows):
                 burn=bad / len(rows) / (1 - TARGET))
 
 
-def run():
-    rows = list(experiment())
-    out = Path("results")
+def write_report(rows, out):
     out.mkdir(exist_ok=True)
     (out / "traces.jsonl").write_text("".join(json.dumps(r)+"\n" for r in rows))
     report = ["# Payment latency drill", "", "99% within 100 ms per phase. Synthetic traffic.",
@@ -127,4 +136,4 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    write_report(list(experiment()), Path("results"))
