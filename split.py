@@ -21,23 +21,40 @@ def check(rows):
             raise RuntimeError(f"{phase} expected {expected}, observed {result}")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("role", choices=[*NEXT, "probe", "health"])
-    parser.add_argument("--local", action="store_true", help="Use ephemeral loopback ports")
-    parser.add_argument("--next-port", type=int)
-    args = parser.parse_args()
-    if args.role == "health":
-        conn = HTTPConnection("127.0.0.1", 8080, timeout=2)
+def warmed_probe(address, samples=6):
+    # Exercise each service before measuring the steady-state baseline.
+    first = next(probe(address, samples=1))
+    print(f"Preflight request {first['trace']} took {first['total_ms']:.1f} ms "
+          "(reported separately from the drill)", flush=True)
+    return list(probe(address, samples=samples))
+
+
+def health(role=None):
+    hosts = ["127.0.0.1"]
+    if role and NEXT[role]:
+        hosts.append(NEXT[role])
+    for host in hosts:
+        conn = HTTPConnection(host, 8080, timeout=2)
         try:
             conn.request("GET", "/health")
             if conn.getresponse().status != 204:
                 raise SystemExit(1)
         finally:
             conn.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("role", choices=[*NEXT, "probe", "health"])
+    parser.add_argument("--local", action="store_true", help="Use ephemeral loopback ports")
+    parser.add_argument("--next-port", type=int)
+    parser.add_argument("--check-role", choices=list(NEXT))
+    args = parser.parse_args()
+    if args.role == "health":
+        health(args.check_role)
         return
     if args.role == "probe":
-        rows = list(probe(("payment", 8080)))
+        rows = warmed_probe(("payment", 8080))
         with tempfile.TemporaryDirectory() as out:
             write_report(rows, Path(out))
         check(rows)

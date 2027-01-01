@@ -17,6 +17,10 @@ If a clean phase exceeds the threshold, compare the printed report with `make de
 Run `make kind` from the project root on a disposable local Docker host. The script prints a random cluster name and uses a private kubeconfig. Workloads use a dedicated namespace, read-only roots and no mounted service account credentials. Python sources arrive via a ConfigMap. This setup does not enforce an egress policy. Use only synthetic data.
 
 1. Check node creation and image loading first. Pods require a preloaded Python image. A missing image prevents startup.
-2. Check the server rollouts and CoreDNS. Readiness probes target local HTTP listeners. Only the Job exercises all DNS lookups and downstream calls.
+2. Check the server rollouts and CoreDNS. Readiness checks require two consecutive successes against the local listener and, where applicable, the next service by DNS name. Only the Job exercises all DNS lookups and downstream calls.
 3. For a failed probe, inspect the printed EndpointSlices, Pod status and Job logs. Compare with `make split` to separate service discovery problems from timing noise. No Job retries are allowed.
 4. After an abrupt host interruption, use `kind get clusters` and match the exact generated name in the run log before deleting that lab with `kind delete cluster --name <generated-name>`.
+
+### Separate startup latency from steady-state samples
+
+Compose and Kind send one end-to-end preflight request before starting the 24 measured requests. Its ID and latency appear separately in the log. A transport error aborts the drill. Investigate slow preflight requests even when the measured baseline passes. The four phases still include every measured sample and retain the 100 ms threshold. An isolated slow request cannot establish a DNS or scheduling fault.

@@ -21,7 +21,8 @@ def pod(role):
         volumes.append({"name": "output", "emptyDir": {"sizeLimit": "8Mi"}})
     else:
         container["readinessProbe"] = {
-            "httpGet": {"path": "/health", "port": 8080}, "periodSeconds": 2,
+            "exec": {"command": ["python", "-B", "/lab/split.py", "health", "--check-role", role]},
+            "periodSeconds": 2, "timeoutSeconds": 5, "successThreshold": 2,
         }
     return {
         "metadata": {"labels": {"app": role}},

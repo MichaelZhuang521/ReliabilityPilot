@@ -40,4 +40,5 @@ for _ in {1..45}; do
 done
 k get pods,services,endpointslices
 k logs job/probe || true
+for role in payment relay ledger; do k logs "deployment/$role" --tail=40 || true; done
 exit 1

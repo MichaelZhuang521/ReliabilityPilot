@@ -17,7 +17,8 @@ class KindProfile(unittest.TestCase):
                 self.assertEqual(service["selector"], template["metadata"]["labels"])
                 self.assertEqual(service["type"], "ClusterIP")
                 self.assertEqual(service["ports"][0]["port"], 8080)
-                self.assertEqual(container["readinessProbe"]["httpGet"]["path"], "/health")
+                self.assertEqual(container["readinessProbe"]["exec"]["command"][-3:],
+                                 ["health", "--check-role", container["command"][-1]])
 
     def test_restricted_pods(self):
         for item in [*resources("servers"), *resources("probe")]:
