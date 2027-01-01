@@ -21,6 +21,14 @@ def check(rows):
             raise RuntimeError(f"{phase} expected {expected}, observed {result}")
 
 
+def warmed_probe(address, samples=6):
+    # Exercise each service before measuring the steady-state baseline.
+    first = next(probe(address, samples=1))
+    print(f"Preflight request {first['trace']} took {first['total_ms']:.1f} ms "
+          "(reported separately from the drill)", flush=True)
+    return list(probe(address, samples=samples))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("role", choices=[*NEXT, "probe", "health"])
@@ -37,7 +45,7 @@ def main():
             conn.close()
         return
     if args.role == "probe":
-        rows = list(probe(("payment", 8080)))
+        rows = warmed_probe(("payment", 8080))
         with tempfile.TemporaryDirectory() as out:
             write_report(rows, Path(out))
         check(rows)

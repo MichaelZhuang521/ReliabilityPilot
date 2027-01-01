@@ -5,7 +5,7 @@ from http.client import HTTPConnection
 from unittest.mock import patch
 
 from lab import call, probe, serve
-from split import check
+from split import check, warmed_probe
 
 
 class SplitDrill(unittest.TestCase):
@@ -27,6 +27,19 @@ class SplitDrill(unittest.TestCase):
         rows[-1]["trace"] = rows[0]["trace"]
         with self.assertRaisesRegex(RuntimeError, "Duplicate"):
             check(rows)
+
+    def test_preflight_never_discards_a_measured_outlier(self):
+        first = {"trace": "first", "total_ms": 150}
+        measured = [{"trace": "second", "total_ms": 160}]
+        with patch("split.probe", side_effect=[iter([first]), iter(measured)]) as run:
+            self.assertEqual(warmed_probe(("payment", 8080)), measured)
+            self.assertEqual(run.call_count, 2)
+
+    def test_preflight_failure_stops_the_drill(self):
+        with patch("split.probe", side_effect=ConnectionError) as run:
+            with self.assertRaises(ConnectionError):
+                warmed_probe(("payment", 8080))
+            self.assertEqual(run.call_count, 1)
 
     def test_health_and_unknown_injection(self):
         with serve("ledger") as address:
