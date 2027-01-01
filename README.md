@@ -51,3 +51,9 @@ The offline adapter accepts a JSON array based on the [Apache SkyWalking webhook
 ## Contributing
 
 Include a synthetic reproducer and a regression test with each change. Never submit production traces, credentials or customer records. Run the tests before opening a pull request. Licensed under [Apache-2.0](LICENSE).
+
+## Run on local Kubernetes
+
+On Linux with Bash, Make, Python 3.10+, local Docker Engine, Kind and kubectl on PATH, run `make kind`. Allow space and network access for the Kind node and Python images. This creates a disposable single-node cluster with a temporary kubeconfig. It does not use your current Kubernetes context.
+
+Three Deployments run the same Python modules as Compose. The probe Job calls `payment:8080` and the payment and relay services resolve `relay` and `ledger` via cluster DNS. All services are ClusterIP only. The probe prints four rows of measurements, checks unique request IDs and expected diagnoses, and exits. The runner removes the cluster on exit. See the [runbook](RUNBOOK.md) for failure handling.
