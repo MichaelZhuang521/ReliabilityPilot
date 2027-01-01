@@ -11,3 +11,12 @@
 Check the first service that fails its health check in the attached logs. Startup follows ledger, relay, payment, then probe. A 204 on `/health` checks only the local HTTP listener. The probe exercises the complete dependency chain. A missing or unknown `X-Drill-Phase` is rejected on business routes. Only the four named phases are accepted and each applies to a single request.
 
 If a clean phase exceeds the threshold, compare the printed report with `make demo` on the same machine. Inspect CPU scheduling and container DNS before diagnosing a path issue. The injected proxy wait simulates latency without altering the network. Keep the instrumentation on an isolated lab network.
+
+## Investigate a failed Kind run
+
+Run `make kind` from the project root on a disposable local Docker host. The script prints a random cluster name and uses a private kubeconfig. Workloads use a dedicated namespace, read-only roots and no mounted service account credentials. Python sources arrive via a ConfigMap. This setup does not enforce an egress policy. Use only synthetic data.
+
+1. Check node creation and image loading first. Pods require a preloaded Python image. A missing image prevents startup.
+2. Check the server rollouts and CoreDNS. Readiness probes target local HTTP listeners. Only the Job exercises all DNS lookups and downstream calls.
+3. For a failed probe, inspect the printed EndpointSlices, Pod status and Job logs. Compare with `make split` to separate service discovery problems from timing noise. No Job retries are allowed.
+4. After an abrupt host interruption, use `kind get clusters` and match the exact generated name in the run log before deleting that lab with `kind delete cluster --name <generated-name>`.
