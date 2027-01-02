@@ -16,3 +16,8 @@ split:
 .PHONY: kind
 kind:
 	bash kind-drill.sh
+
+.PHONY: trace
+trace:
+	python3 -m unittest -v trace_checks
+	python3 trace_drill.py

@@ -24,3 +24,13 @@ Run `make kind` from the project root on a disposable local Docker host. The scr
 ### Separate startup latency from steady-state samples
 
 Compose and Kind send one end-to-end preflight request before starting the 24 measured requests. Its ID and latency appear separately in the log. A transport error aborts the drill. Investigate slow preflight requests even when the measured baseline passes. The four phases still include every measured sample and retain the 100 ms threshold. An isolated slow request cannot establish a DNS or scheduling fault.
+
+## Inspect a payment trace
+
+Run `make trace` after installing the optional dependencies. Each successful run replaces `results/otel.jsonl` with decoded spans. The synthetic request ID identifies the payment and the SDK trace ID groups its spans. Client spans carry linkage through parent IDs. Do not infer service order from file order.
+
+1. Find a ledger server span with phase `ledger_delay`. Match its trace ID across all five records. Follow parents back through the relay client and server, then the payment client and root server.
+2. Compare with `relay_delay`. The relay waits before opening the ledger call. A long relay server span with a short ledger client span is consistent with the simulated proxy wait. Real network attribution requires independent evidence.
+3. Missing spans can indicate export failure. A new trace at a downstream service suggests missing propagation. A request mismatch across server spans invalidates the trace even if every parent exists.
+
+The receiver is ephemeral and accepts loopback traffic only. Service workers ignore inherited OTEL settings and bypass HTTP proxies. No payloads or full HTTP headers are written to the trace file. Use only synthetic requests.
