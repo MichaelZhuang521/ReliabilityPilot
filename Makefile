@@ -16,3 +16,10 @@ split:
 .PHONY: kind
 kind:
 	bash kind-drill.sh
+
+.PHONY: slo
+slo:
+	@mkdir -p results
+	python3 examples/generate_slo_fixture.py > results/slo_fixture.jsonl
+	python3 slo_replay.py results/slo_fixture.jsonl --as-of 1700023400
+	python3 slo_replay.py results/slo_fixture.jsonl --as-of 1700025200

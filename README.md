@@ -57,3 +57,12 @@ Include a synthetic reproducer and a regression test with each change. Never sub
 On Linux with Bash, Make, Python 3.10+, local Docker Engine, Kind and kubectl on PATH, run `make kind`. Allow space and network access for the Kind node and Python images. This creates a disposable single-node cluster with a temporary kubeconfig. It does not use your current Kubernetes context.
 
 Three Deployments run the same Python modules as Compose. The probe Job calls `payment:8080` and the payment and relay services resolve `relay` and `ledger` via cluster DNS. All services are ClusterIP only. The probe prints four rows of measurements, checks unique request IDs and expected diagnoses, and exits. The runner removes the cluster on exit. See the [runbook](RUNBOOK.md) for failure handling.
+
+## Replay a multiwindow latency error-budget alert
+
+Run `make slo` to generate a deterministic seven-hour synthetic request history
+and replay it during an incident and after recovery. The offline analyzer consumes
+the same three fields as the normal drill (`trace`, `timestamp` in Unix seconds,
+`total_ms`). See [the SLO replay guide](examples/slo_replay.md) for the window
+semantics, evidence gates, limits and worked example. No monitoring backend,
+credentials, network traffic or paging service is required.
