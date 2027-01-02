@@ -44,9 +44,24 @@ The drill opens three ephemeral loopback HTTP servers in one Python process. Six
 * Inspect `results/traces.jsonl` for individual measurements in milliseconds and completion timestamps in Unix seconds. Each run replaces both files.
 * The lab objective is 99% of completed requests within 100 ms. Burn equals the fraction over 100 ms divided by 0.01. With six samples the nearest-rank p95 is the maximum. These small windows demonstrate failure modes and cannot establish monthly compliance. Transport failures abort the drill.
 
+## Verify distributed traces
+
+Use a separate virtual environment for the optional OpenTelemetry profile.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements-trace.txt
+make trace
+```
+
+Three local server processes propagate W3C Trace Context through the payment chain. Each exports OTLP/HTTP protobuf to a temporary loopback receiver. Two synthetic payments per phase produce eight independent trace IDs and 40 spans. The verifier checks the service order, parent links and request correlation regardless of export order. See [trace triage](RUNBOOK.md#inspect-a-payment-trace).
+
+The trace profile uses synchronous export for deterministic checks. Its timings include exporter overhead. Use the original uninstrumented drill for latency comparisons.
+
 ## SkyWalking integration status
 
-The offline adapter accepts a JSON array based on the [Apache SkyWalking webhook format](https://skywalking.apache.org/docs/main/latest/en/setup/backend/backend-alarm/). It groups alarms by UUID, entity name, rule and start time within one batch, keeping the latest recovery. The included synthetic fixture should yield one closed 30-second incident. This fixture is separate from the HTTP drill. Live OAP ingestion and distributed tracing are planned.
+The offline adapter accepts a JSON array based on the [Apache SkyWalking webhook format](https://skywalking.apache.org/docs/main/latest/en/setup/backend/backend-alarm/). It groups alarms by UUID, entity name, rule and start time within one batch, keeping the latest recovery. The included synthetic fixture should yield one closed 30-second incident. This fixture is separate from the HTTP drill. Live SkyWalking OAP ingestion and query verification remain pending. The local OTLP receiver only validates the exported spans.
 
 ## Contributing
 
